@@ -1,0 +1,1968 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MintDrop — Play-Money UI Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            mint: {
+              400: '#34d399',
+              500: '#00D64F',
+              600: '#00b843',
+              glow: 'rgba(0, 214, 79, 0.35)'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Custom tactile animations & fintech micro-textures */
+    * {
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    input, textarea {
+      user-select: text;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      overscroll-behavior-y: none;
+    }
+
+    /* Subtle noise / matte texture overlay for fintech cards and backgrounds */
+    .fintech-noise {
+      background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 0);
+      background-size: 16px 16px;
+    }
+    html:not(.dark) .fintech-noise {
+      background-image: radial-gradient(rgba(0, 0, 0, 0.04) 1px, transparent 0);
+      background-size: 16px 16px;
+    }
+
+    /* Tactile Keypad Button Spring */
+    .key-btn {
+      transition: transform 0.08s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.15s ease;
+    }
+    .key-btn:active, .key-btn.pressed {
+      transform: scale(0.88);
+    }
+
+    /* Shake animation for invalid input */
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-5px); }
+      80% { transform: translateX(5px); }
+    }
+    .animate-shake {
+      animation: shake 0.32s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+
+    /* Digit pop-in animation */
+    @keyframes digitPop {
+      0% { transform: translateY(10px) scale(0.92); opacity: 0.4; }
+      100% { transform: translateY(0) scale(1); opacity: 1; }
+    }
+    .digit-pop {
+      animation: digitPop 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Checkmark SVG Stroke Animation */
+    @keyframes drawCircle {
+      to { stroke-dashoffset: 0; }
+    }
+    @keyframes drawCheck {
+      to { stroke-dashoffset: 0; }
+    }
+    .check-circle {
+      stroke-dasharray: 283;
+      stroke-dashoffset: 283;
+      animation: drawCircle 0.55s cubic-bezier(0.65, 0, 0.45, 1) forwards;
+    }
+    .check-mark {
+      stroke-dasharray: 70;
+      stroke-dashoffset: 70;
+      animation: drawCheck 0.35s 0.4s cubic-bezier(0.65, 0, 0.45, 1) forwards;
+    }
+
+    /* Metallic Card Shimmer */
+    .card-shimmer {
+      background: linear-gradient(
+        115deg,
+        rgba(255, 255, 255, 0) 25%,
+        rgba(255, 255, 255, 0.18) 50%,
+        rgba(255, 255, 255, 0) 75%
+      );
+      background-size: 200% 100%;
+      animation: shimmer 6s infinite linear;
+    }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(156, 163, 175, 0.3);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-zinc-100 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-50 min-h-screen flex items-center justify-center p-0 sm:p-4 transition-colors duration-300">
+
+  <!-- Main Mobile Device Frame -->
+  <div id="app-shell" class="relative w-full max-w-[430px] h-[100dvh] sm:h-[850px] sm:max-h-[92vh] bg-white dark:bg-[#0B0F0D] sm:rounded-[40px] sm:border-[6px] sm:border-zinc-800/80 shadow-2xl overflow-hidden flex flex-col justify-between transition-colors duration-300">
+
+    <!-- Top Safety Banner (Play Money / UI Simulator Disclosure) -->
+    <div class="bg-emerald-500/15 dark:bg-emerald-500/10 border-b border-emerald-500/25 px-4 py-1.5 flex items-center justify-between text-[11px] font-semibold tracking-wider uppercase text-emerald-700 dark:text-emerald-400 shrink-0 z-20">
+      <div class="flex items-center gap-1.5">
+        <span class="w-2 h-2 rounded-full bg-mint-500 animate-pulse"></span>
+        <span>MintDrop • Live Sandbox</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="sound-toggle" title="Toggle Tactile Sounds" class="p-1 rounded-full hover:bg-emerald-500/20 transition-colors">
+          <!-- Sound On Icon -->
+          <svg id="icon-sound-on" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/></svg>
+          <!-- Sound Off Icon -->
+          <svg id="icon-sound-off" class="w-3.5 h-3.5 hidden" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/></svg>
+        </button>
+        <button id="theme-toggle" title="Toggle Light/Dark Mode" class="p-1 rounded-full hover:bg-emerald-500/20 transition-colors">
+          <!-- Sun Icon -->
+          <svg id="icon-sun" class="w-3.5 h-3.5 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path stroke-linecap="round" d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72l1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+          <!-- Moon Icon -->
+          <svg id="icon-moon" class="w-3.5 h-3.5 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Toast Notification Banner -->
+    <div id="toast-banner" class="pointer-events-none absolute top-11 left-4 right-4 z-50 flex justify-center transition-all duration-300 opacity-0 -translate-y-4">
+      <div id="toast-content" class="bg-zinc-900 dark:bg-zinc-800 text-white text-xs font-semibold px-4 py-2.5 rounded-2xl shadow-xl border border-zinc-700/70 flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-mint-500"></span>
+        <span id="toast-message">Simulated action complete</span>
+      </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 1: KEYPAD / HOME SCREEN                              -->
+    <!-- ========================================================= -->
+    <main id="view-keypad" class="flex-1 flex flex-col justify-between px-6 pt-3 pb-4 overflow-hidden">
+      <!-- Top Header: User Profile Pill & Live Balance Pill -->
+      <div class="flex items-center justify-between gap-2">
+        <!-- User Profile Button -->
+        <button onclick="openProfileModal()" class="group flex items-center gap-2 bg-zinc-100/80 dark:bg-zinc-900/90 hover:bg-zinc-200/80 dark:hover:bg-zinc-800 pr-3 pl-1.5 py-1.5 rounded-full border border-zinc-200/80 dark:border-zinc-800 transition-all active:scale-95 min-w-0">
+          <div id="header-avatar" class="w-7 h-7 rounded-full bg-mint-500 text-zinc-950 font-black text-xs flex items-center justify-center shrink-0 shadow-sm">
+            YO
+          </div>
+          <div class="text-left min-w-0">
+            <div id="header-username" class="font-extrabold text-xs tracking-tight leading-none truncate text-zinc-900 dark:text-white">@you</div>
+            <div class="text-[9px] font-semibold text-emerald-600 dark:text-mint-400 flex items-center gap-1 mt-0.5">
+              <span class="w-1.5 h-1.5 rounded-full bg-mint-500 inline-block"></span>
+              <span>Edit Profile</span>
+            </div>
+          </div>
+        </button>
+
+        <!-- Balance Pill -->
+        <button onclick="switchTab('balance')" class="group flex items-center gap-2 bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200/80 dark:hover:bg-zinc-800 px-3.5 py-2 rounded-full border border-zinc-200/80 dark:border-zinc-800 transition-all active:scale-95 shrink-0">
+          <span class="text-xs font-bold font-mono text-emerald-600 dark:text-mint-400" id="header-balance">$1,420.50</span>
+          <span class="w-5 h-5 rounded-full bg-mint-500/20 text-emerald-600 dark:text-mint-400 flex items-center justify-center text-xs font-bold group-hover:bg-mint-500 group-hover:text-zinc-950 transition-colors">+</span>
+        </button>
+      </div>
+
+      <!-- Center Amount Display -->
+      <div class="flex flex-col items-center justify-center my-auto py-2">
+        <div id="amount-wrapper" class="flex items-baseline justify-center font-extrabold tracking-tight text-zinc-900 dark:text-white transition-all">
+          <span class="text-3xl sm:text-4xl text-mint-500 mr-1 font-bold">$</span>
+          <span id="keypad-display" class="text-6xl sm:text-7xl leading-none">0</span>
+        </div>
+
+        <!-- Quick Preset Pills -->
+        <div class="flex items-center gap-2 mt-4">
+          <button onclick="setQuickAmount('10')" class="key-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-zinc-100 dark:bg-zinc-900 hover:bg-emerald-500/15 hover:text-emerald-600 dark:hover:text-mint-400 border border-zinc-200/70 dark:border-zinc-800 transition-colors">$10</button>
+          <button onclick="setQuickAmount('25')" class="key-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-zinc-100 dark:bg-zinc-900 hover:bg-emerald-500/15 hover:text-emerald-600 dark:hover:text-mint-400 border border-zinc-200/70 dark:border-zinc-800 transition-colors">$25</button>
+          <button onclick="setQuickAmount('50')" class="key-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-zinc-100 dark:bg-zinc-900 hover:bg-emerald-500/15 hover:text-emerald-600 dark:hover:text-mint-400 border border-zinc-200/70 dark:border-zinc-800 transition-colors">$50</button>
+          <button onclick="setQuickAmount('100')" class="key-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-zinc-100 dark:bg-zinc-900 hover:bg-emerald-500/15 hover:text-emerald-600 dark:hover:text-mint-400 border border-zinc-200/70 dark:border-zinc-800 transition-colors">$100</button>
+        </div>
+      </div>
+
+      <!-- Tactile Numeric Keypad -->
+      <div class="grid grid-cols-3 gap-2 sm:gap-2.5 max-w-[340px] w-full mx-auto my-1">
+        <button data-key="1" onclick="pressKey('1')" class="key-btn h-14 sm:h-16 rounded-2xl text-2xl font-bold hover:bg-zinc-100 dark:hover:bg-zinc-900/90 active:bg-zinc-200 dark:active:bg-zinc-800 flex items-center justify-center">1</button>
+        <button data-key="2" onclick="pressKey('2')" class="key-btn h-14 sm:h-16 rounded-2xl text-2xl font-bold hover:bg-zinc-100 dark:hover:bg-zinc-900/90 active:bg-zinc-200 dark:active:bg-zinc-800 flex items-center justify-center">2</button>
+        <button data-key="3" onclick="pressKey('3')" class="key-btn h-14 sm:h-16 rounded-2xl text-2xl font-bold hover:bg-zinc-100 dark:hover:bg-zinc-900/90 active:bg-zinc-200 dark:active:bg-zinc-800 flex items-center justify-center">3</button>
+        <button data-key="4" onclick="pressKey('4')" class="key-btn h-14 sm:h-16 rounded-2xl text-2xl font-bold hover:bg-zinc-100 dark:hover:bg-zinc-900/90 active:bg-zinc-200 dark:active:bg-zinc-800 flex items-center justify-center">4</button>
+        <button data-key="5" onclick="pressKey('5')" class="key-btn h-14 sm:h-16 rounded-2xl text-2xl font-bold hover:bg-zinc-100 dark:hover:bg-zinc-900/90 active:bg-zinc-200 dark:active:bg-zinc-800 flex items-center justify-center">5</button>
+        <button data-key="6" onclick="pressKey('6')" class="key-btn h-14 sm:h-16 rounded-2xl text-2xl font-bold hover:bg-zinc-100 dark:hover:bg-zinc-900/90 active:bg-zinc-200 dark:active:bg-zinc-800 flex items-center justify-center">6</button>
+        <button data-key="7" onclick="pressKey('7')" class="key-btn h-14 sm:h-16 rounded-2xl text-2xl font-bold hover:bg-zinc-100 dark:hover:bg-zinc-900/90 active:bg-zinc-200 dark:active:bg-zinc-800 flex items-center justify-center">7</button>
+        <button data-key="8" onclick="pressKey('8')" class="key-btn h-14 sm:h-16 rounded-2xl text-2xl font-bold hover:bg-zinc-100 dark:hover:bg-zinc-900/90 active:bg-zinc-200 dark:active:bg-zinc-800 flex items-center justify-center">8</button>
+        <button data-key="9" onclick="pressKey('9')" class="key-btn h-14 sm:h-16 rounded-2xl text-2xl font-bold hover:bg-zinc-100 dark:hover:bg-zinc-900/90 active:bg-zinc-200 dark:active:bg-zinc-800 flex items-center justify-center">9</button>
+        <button data-key="." onclick="pressKey('.')" class="key-btn h-14 sm:h-16 rounded-2xl text-2xl font-bold hover:bg-zinc-100 dark:hover:bg-zinc-900/90 active:bg-zinc-200 dark:active:bg-zinc-800 flex items-center justify-center">.</button>
+        <button data-key="0" onclick="pressKey('0')" class="key-btn h-14 sm:h-16 rounded-2xl text-2xl font-bold hover:bg-zinc-100 dark:hover:bg-zinc-900/90 active:bg-zinc-200 dark:active:bg-zinc-800 flex items-center justify-center">0</button>
+        <button data-key="Backspace" onclick="pressBackspace()" oncontextmenu="clearAmount(); return false;" class="key-btn h-14 sm:h-16 rounded-2xl text-xl font-bold hover:bg-zinc-100 dark:hover:bg-zinc-900/90 active:bg-zinc-200 dark:active:bg-zinc-800 flex items-center justify-center text-zinc-500 dark:text-zinc-400" title="Tap to delete, hold/right-click to clear">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+        </button>
+      </div>
+
+      <!-- Primary Action Buttons: Request & Pay -->
+      <div class="grid grid-cols-2 gap-3 pt-2">
+        <button onclick="openTransferFlow('request')" class="key-btn py-3.5 px-4 rounded-full font-bold text-sm sm:text-base bg-zinc-200/90 dark:bg-zinc-800/90 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-900 dark:text-white transition-all shadow-sm">
+          Request
+        </button>
+        <button onclick="openTransferFlow('pay')" class="key-btn py-3.5 px-4 rounded-full font-bold text-sm sm:text-base bg-mint-500 hover:bg-mint-600 text-zinc-950 transition-all shadow-lg shadow-mint-glow">
+          Pay
+        </button>
+      </div>
+    </main>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 2: CASH / BALANCE & VIRTUAL CARD DESIGNER            -->
+    <!-- ========================================================= -->
+    <main id="view-balance" class="hidden flex-1 flex-col px-6 pt-4 pb-4 overflow-y-auto fintech-noise">
+      <div class="flex items-center justify-between mb-4">
+        <h1 class="text-xl font-extrabold tracking-tight">Play Cash & Card</h1>
+        <button onclick="openProfileModal()" class="text-[11px] font-mono font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-mint-400 border border-emerald-500/30 hover:bg-emerald-500/25 transition-colors">
+          <span id="card-tab-handle">@you</span> ✎
+        </button>
+      </div>
+
+      <!-- Play Balance Hero Card -->
+      <div class="bg-zinc-100 dark:bg-zinc-900/90 border border-zinc-200/80 dark:border-zinc-800 rounded-3xl p-5 mb-5 shadow-sm">
+        <div class="flex items-center justify-between text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1">
+          <span>Available Play Balance</span>
+          <span class="text-emerald-600 dark:text-mint-400 font-mono">0% REAL VALUE</span>
+        </div>
+        <div id="balance-tab-amount" class="text-4xl font-black tracking-tight font-mono text-zinc-900 dark:text-white mb-4">
+          $1,420.50
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <button onclick="addPlayCash(100)" class="key-btn py-2.5 rounded-2xl bg-mint-500 hover:bg-mint-600 text-zinc-950 font-extrabold text-xs shadow-md shadow-mint-glow transition-all">
+            + $100
+          </button>
+          <button onclick="addPlayCash(500)" class="key-btn py-2.5 rounded-2xl bg-zinc-900 dark:bg-zinc-800 hover:bg-zinc-800 dark:hover:bg-zinc-700 text-white font-extrabold text-xs transition-all">
+            + $500
+          </button>
+          <button onclick="addPlayCash(2500)" class="key-btn py-2.5 rounded-2xl bg-zinc-900 dark:bg-zinc-800 hover:bg-zinc-800 dark:hover:bg-zinc-700 text-white font-extrabold text-xs transition-all">
+            + $2,500
+          </button>
+        </div>
+      </div>
+
+      <!-- Interactive Virtual Debit Card Preview -->
+      <div class="mb-4">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Virtual MintCard</span>
+          <button onclick="toggleCardDetails()" id="toggle-card-info" class="text-xs font-bold text-emerald-600 dark:text-mint-400 hover:underline">
+            Show Simulated Digits
+          </button>
+        </div>
+
+        <!-- Debit Card Container -->
+        <div id="virtual-card" class="relative w-full aspect-[1.586/1] rounded-3xl p-5 flex flex-col justify-between overflow-hidden shadow-xl transition-all duration-500 bg-gradient-to-br from-emerald-500 via-teal-600 to-zinc-900 text-white">
+          <div class="card-shimmer absolute inset-0 pointer-events-none"></div>
+
+          <!-- Top Row: EMV Chip + Simulator Watermark -->
+          <div class="flex items-center justify-between z-10">
+            <div class="flex items-center gap-2.5">
+              <div class="w-10 h-7 rounded-md bg-gradient-to-tr from-amber-200 via-yellow-300 to-amber-400 border border-amber-500/40 grid grid-cols-2 gap-0.5 p-1 opacity-90">
+                <div class="border border-amber-700/30 rounded-[1px]"></div>
+                <div class="border border-amber-700/30 rounded-[1px]"></div>
+                <div class="border border-amber-700/30 rounded-[1px]"></div>
+                <div class="border border-amber-700/30 rounded-[1px]"></div>
+              </div>
+              <svg class="w-5 h-5 opacity-75" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M8.5 14.5A4 4 0 008.5 9.5M12 17a7.5 7.5 0 000-10M15.5 19.5a11 11 0 000-15"/></svg>
+            </div>
+            <span id="card-holder-badge" class="text-[10px] font-mono font-extrabold tracking-wider bg-black/30 backdrop-blur-sm px-2.5 py-1 rounded-full border border-white/15">
+              @you
+            </span>
+          </div>
+
+          <!-- Middle: Custom Signature Canvas Overlay -->
+          <div class="relative my-auto z-10 flex flex-col items-center justify-center">
+            <canvas id="card-signature-preview" class="w-full h-16 pointer-events-none"></canvas>
+            <span id="signature-hint" class="text-[10px] uppercase tracking-widest opacity-60 font-medium">Custom Engraved Signature</span>
+          </div>
+
+          <!-- Bottom Row: Card Number & MintDrop Logo -->
+          <div class="flex items-end justify-between z-10">
+            <div>
+              <div id="card-number-display" class="font-mono text-sm sm:text-base tracking-widest font-bold">
+                •••• •••• •••• 0000
+              </div>
+              <div class="text-[10px] font-mono opacity-75 mt-0.5">
+                EXP 00/00 • PLAY MONEY
+              </div>
+            </div>
+            <div class="flex items-center gap-1 font-black tracking-tight text-lg">
+              <span>MintDrop</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card Color Theme Swatches -->
+      <div class="mb-4">
+        <div class="text-xs font-bold text-zinc-500 dark:text-zinc-400 mb-2">Card Finish</div>
+        <div class="flex items-center gap-3">
+          <button onclick="setCardTheme('emerald')" class="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-400 to-teal-800 ring-2 ring-offset-2 ring-mint-500 dark:ring-offset-zinc-950 transition-transform active:scale-90" title="Emerald Glow"></button>
+          <button onclick="setCardTheme('obsidian')" class="w-8 h-8 rounded-full bg-gradient-to-br from-zinc-700 via-zinc-900 to-black ring-1 ring-zinc-600 transition-transform active:scale-90" title="Obsidian Matte"></button>
+          <button onclick="setCardTheme('holo')" class="w-8 h-8 rounded-full bg-gradient-to-br from-fuchsia-500 via-indigo-500 to-cyan-400 transition-transform active:scale-90" title="Holo Prism"></button>
+          <button onclick="setCardTheme('gold')" class="w-8 h-8 rounded-full bg-gradient-to-br from-amber-300 via-yellow-500 to-amber-700 transition-transform active:scale-90" title="24K Play Gold"></button>
+          <button onclick="setCardTheme('arctic')" class="w-8 h-8 rounded-full bg-gradient-to-br from-slate-100 via-zinc-200 to-slate-400 border border-zinc-300 transition-transform active:scale-90" title="Arctic Frost"></button>
+        </div>
+      </div>
+
+      <!-- Interactive Signature Pad -->
+      <div class="bg-zinc-100 dark:bg-zinc-900/90 border border-zinc-200/80 dark:border-zinc-800 rounded-2xl p-3">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-xs font-bold text-zinc-600 dark:text-zinc-300">Draw Your Card Signature</span>
+          <button onclick="clearSignature()" class="text-xs font-semibold text-rose-500 hover:text-rose-400">Clear Pad</button>
+        </div>
+        <canvas id="signature-pad" class="w-full h-24 bg-white dark:bg-zinc-950 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 cursor-crosshair touch-none"></canvas>
+      </div>
+    </main>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 3: PEOPLE (FRIENDS & GLOBAL LIVE DIRECTORY)          -->
+    <!-- ========================================================= -->
+    <main id="view-people" class="hidden flex-1 flex-col px-6 pt-4 pb-4 overflow-hidden">
+      <!-- Header -->
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h1 class="text-xl font-extrabold tracking-tight">People</h1>
+          <p class="text-[11px] font-medium text-zinc-400 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-mint-500 animate-pulse"></span>
+            <span id="online-count-label">6 active on MintDrop right now</span>
+          </p>
+        </div>
+        <button onclick="openProfileModal()" class="px-3 py-1.5 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-bold hover:border-mint-500 transition-colors">
+          <span id="people-my-handle">@you</span>
+        </button>
+      </div>
+
+      <!-- Sub-Tabs: Global Live vs Friends -->
+      <div class="grid grid-cols-2 gap-1.5 p-1 bg-zinc-100 dark:bg-zinc-900 rounded-2xl border border-zinc-200/70 dark:border-zinc-800 mb-3 shrink-0">
+        <button onclick="setPeopleSubTab('global')" id="subtab-global" class="py-2 px-3 rounded-xl text-xs font-extrabold bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm transition-all flex items-center justify-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-mint-500"></span>
+          <span>Global Online</span>
+          <span id="global-badge-count" class="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-mint-400">6</span>
+        </button>
+        <button onclick="setPeopleSubTab('friends')" id="subtab-friends" class="py-2 px-3 rounded-xl text-xs font-extrabold text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-all flex items-center justify-center gap-1.5">
+          <span>Friends</span>
+          <span id="friends-badge-count" class="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">2</span>
+        </button>
+      </div>
+
+      <!-- Search People -->
+      <div class="relative mb-3 shrink-0">
+        <svg class="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path stroke-linecap="round" d="M21 21l-4.35-4.35"/></svg>
+        <input id="people-search" oninput="renderPeopleDirectory()" type="text" placeholder="Find @username or name..." class="w-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-2xl pl-10 pr-4 py-2.5 text-xs font-medium focus:outline-none focus:border-mint-500 transition-colors" />
+      </div>
+
+      <!-- Multi-Tab Tip Banner -->
+      <div class="mb-3 px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-700 dark:text-emerald-300 flex items-center justify-between shrink-0">
+        <span>Tip: Open another browser tab to see yourself live & send real P2P transfers!</span>
+      </div>
+
+      <!-- Directory List -->
+      <div id="people-list" class="flex-1 overflow-y-auto space-y-2.5 pr-1">
+        <!-- Populated via JS -->
+      </div>
+    </main>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 4: ACTIVITY FEED & SEARCH                            -->
+    <!-- ========================================================= -->
+    <main id="view-activity" class="hidden flex-1 flex-col px-6 pt-4 pb-4 overflow-hidden">
+      <div class="flex items-center justify-between mb-3">
+        <h1 class="text-xl font-extrabold tracking-tight">Activity</h1>
+        <span class="text-[11px] font-semibold text-zinc-400">Live Ledger</span>
+      </div>
+
+      <!-- Incoming Pending Requests Container -->
+      <div id="incoming-requests-box" class="hidden mb-3 space-y-2 shrink-0">
+        <!-- Populated if another tab or user requests money from you -->
+      </div>
+
+      <!-- Search Bar -->
+      <div class="relative mb-3 shrink-0">
+        <svg class="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path stroke-linecap="round" d="M21 21l-4.35-4.35"/></svg>
+        <input id="activity-search" oninput="renderActivity()" type="text" placeholder="Search @handle, name, or note..." class="w-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-2xl pl-10 pr-4 py-2.5 text-xs font-medium focus:outline-none focus:border-mint-500 transition-colors" />
+      </div>
+
+      <!-- Filter Pills -->
+      <div class="flex items-center gap-2 mb-3 overflow-x-auto pb-1 shrink-0">
+        <button onclick="setActivityFilter('all')" id="filter-all" class="filter-pill px-3.5 py-1.5 rounded-full text-xs font-bold bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 transition-colors">All</button>
+        <button onclick="setActivityFilter('sent')" id="filter-sent" class="filter-pill px-3.5 py-1.5 rounded-full text-xs font-bold bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 transition-colors">Sent</button>
+        <button onclick="setActivityFilter('received')" id="filter-received" class="filter-pill px-3.5 py-1.5 rounded-full text-xs font-bold bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 transition-colors">Received</button>
+        <button onclick="setActivityFilter('topup')" id="filter-topup" class="filter-pill px-3.5 py-1.5 rounded-full text-xs font-bold bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 transition-colors">Top-Ups</button>
+      </div>
+
+      <!-- Transaction List -->
+      <div id="activity-list" class="flex-1 overflow-y-auto space-y-2.5 pr-1">
+        <!-- Dynamically populated -->
+      </div>
+    </main>
+
+    <!-- ========================================================= -->
+    <!-- BOTTOM NAVIGATION BAR (4 TABS)                            -->
+    <!-- ========================================================= -->
+    <nav class="bg-white/90 dark:bg-[#0B0F0D]/90 backdrop-blur-md border-t border-zinc-200/80 dark:border-zinc-800/80 px-5 py-3 flex items-center justify-between shrink-0 z-20">
+      <!-- Balance / Card Tab -->
+      <button onclick="switchTab('balance')" id="nav-balance" class="nav-btn flex flex-col items-center gap-1 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors w-14">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg>
+        <span class="text-[10px] font-bold">Card</span>
+      </button>
+
+      <!-- People (Friends & Global) Tab -->
+      <button onclick="switchTab('people')" id="nav-people" class="nav-btn relative flex flex-col items-center gap-1 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors w-14">
+        <div class="relative">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span id="nav-online-dot" class="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-mint-500 ring-2 ring-white dark:ring-[#0B0F0D]"></span>
+        </div>
+        <span class="text-[10px] font-bold">People</span>
+      </button>
+
+      <!-- Center Keypad Tab -->
+      <button onclick="switchTab('keypad')" id="nav-keypad" class="nav-btn flex flex-col items-center gap-1 text-mint-500 transition-colors">
+        <div class="w-11 h-11 -mt-4 rounded-2xl bg-mint-500 text-zinc-950 flex items-center justify-center shadow-lg shadow-mint-glow">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+        </div>
+      </button>
+
+      <!-- Activity Tab -->
+      <button onclick="switchTab('activity')" id="nav-activity" class="nav-btn relative flex flex-col items-center gap-1 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors w-14">
+        <div class="relative">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 3"/></svg>
+          <span id="nav-request-badge" class="hidden absolute -top-1 -right-1.5 w-3.5 h-3.5 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center">1</span>
+        </div>
+        <span class="text-[10px] font-bold">Activity</span>
+      </button>
+    </nav>
+
+    <!-- ========================================================= -->
+    <!-- MODAL OVERLAY 1: EDIT PROFILE & USERNAME                  -->
+    <!-- ========================================================= -->
+    <div id="profile-modal" class="hidden absolute inset-0 z-40 bg-white dark:bg-[#0B0F0D] flex flex-col justify-between p-6 transition-all duration-300">
+      <div>
+        <div class="flex items-center justify-between pb-4 border-b border-zinc-200 dark:border-zinc-800">
+          <button onclick="closeProfileModal()" class="p-2 -ml-2 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+          <div class="text-center">
+            <div class="text-xs font-bold uppercase tracking-wider text-mint-500">Your Identity</div>
+            <div class="text-base font-black">MintDrop Profile</div>
+          </div>
+          <button onclick="saveProfile()" class="px-4 py-2 rounded-full bg-mint-500 hover:bg-mint-600 text-zinc-950 font-extrabold text-xs shadow-md shadow-mint-glow transition-all active:scale-95">
+            Save
+          </button>
+        </div>
+
+        <!-- Avatar Preview & Color Picker -->
+        <div class="flex flex-col items-center my-6">
+          <div id="profile-preview-avatar" class="w-20 h-20 rounded-full bg-mint-500 text-zinc-950 font-black text-2xl flex items-center justify-center shadow-lg mb-3">
+            YO
+          </div>
+          <div class="flex items-center gap-2.5">
+            <button type="button" onclick="selectProfileColor('bg-mint-500 text-zinc-950')" class="w-7 h-7 rounded-full bg-mint-500 ring-2 ring-offset-2 ring-zinc-400 dark:ring-offset-zinc-950"></button>
+            <button type="button" onclick="selectProfileColor('bg-indigo-500 text-white')" class="w-7 h-7 rounded-full bg-indigo-500"></button>
+            <button type="button" onclick="selectProfileColor('bg-rose-500 text-white')" class="w-7 h-7 rounded-full bg-rose-500"></button>
+            <button type="button" onclick="selectProfileColor('bg-amber-500 text-zinc-950')" class="w-7 h-7 rounded-full bg-amber-500"></button>
+            <button type="button" onclick="selectProfileColor('bg-cyan-500 text-zinc-950')" class="w-7 h-7 rounded-full bg-cyan-500"></button>
+            <button type="button" onclick="selectProfileColor('bg-fuchsia-500 text-white')" class="w-7 h-7 rounded-full bg-fuchsia-500"></button>
+          </div>
+        </div>
+
+        <!-- Form Fields -->
+        <div class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">Display Name</label>
+            <input id="profile-name-input" type="text" maxlength="24" placeholder="Your Name" class="w-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl px-4 py-3 text-sm font-bold focus:outline-none focus:border-mint-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">Public @Username</label>
+            <div class="relative">
+              <span class="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-black text-mint-500">@</span>
+              <input id="profile-handle-input" type="text" maxlength="18" placeholder="username" class="w-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl pl-8 pr-4 py-3 text-sm font-mono font-bold focus:outline-none focus:border-mint-500" />
+            </div>
+            <p class="text-[11px] text-zinc-400 mt-1.5">Shown live to everyone currently on MintDrop under Global & Friends.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="text-center text-[10px] font-mono text-zinc-400">
+        BROADCASTED LIVE ACROSS ACTIVE SESSIONS
+      </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- MODAL OVERLAY 2: RECIPIENT, AMOUNT & NOTE SELECTOR        -->
+    <!-- ========================================================= -->
+    <div id="transfer-modal" class="hidden absolute inset-0 z-40 bg-white dark:bg-[#0B0F0D] flex flex-col justify-between p-6 transition-all duration-300">
+      <div class="flex flex-col h-full overflow-hidden">
+        <!-- Modal Header -->
+        <div class="flex items-center justify-between pb-3 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
+          <button onclick="closeTransferFlow()" class="p-2 -ml-2 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+          <div class="text-center">
+            <div id="modal-action-label" class="text-xs font-bold uppercase tracking-wider text-mint-500">Pay Play Money</div>
+            <div class="flex items-center justify-center gap-1">
+              <span class="text-lg font-black text-mint-500">$</span>
+              <input id="modal-amount-input" type="number" step="0.01" min="0.01" max="99999.99" class="w-28 bg-transparent text-2xl font-black font-mono text-center focus:outline-none border-b border-dashed border-zinc-300 dark:border-zinc-700 focus:border-mint-500" />
+            </div>
+          </div>
+          <button id="confirm-transfer-btn" onclick="executeTransfer()" class="px-4 py-2 rounded-full bg-mint-500 hover:bg-mint-600 text-zinc-950 font-extrabold text-xs shadow-md shadow-mint-glow transition-all active:scale-95">
+            Pay
+          </button>
+        </div>
+
+        <!-- Recipient Input -->
+        <div class="py-2.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center gap-3 shrink-0">
+          <span class="text-xs font-bold text-zinc-400 w-10">To:</span>
+          <input id="recipient-input" type="text" placeholder="@username or display name" class="flex-1 bg-transparent text-sm font-bold focus:outline-none text-zinc-900 dark:text-white" />
+        </div>
+
+        <!-- Note & Emoji Input -->
+        <div class="py-2.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center gap-3 shrink-0">
+          <span class="text-xs font-bold text-zinc-400 w-10">For:</span>
+          <input id="note-input" type="text" placeholder="Pizza, concert tickets, vibes..." class="flex-1 bg-transparent text-sm font-medium focus:outline-none text-zinc-900 dark:text-white" />
+        </div>
+
+        <!-- Quick Emoji Chips -->
+        <div class="flex items-center gap-2 py-2.5 overflow-x-auto shrink-0">
+          <button onclick="appendNoteEmoji('🍕 Pizza night')" class="px-3 py-1 rounded-full bg-zinc-100 dark:bg-zinc-900 text-xs font-semibold hover:bg-emerald-500/15 transition-colors shrink-0">🍕 Pizza</button>
+          <button onclick="appendNoteEmoji('☕ Coffee run')" class="px-3 py-1 rounded-full bg-zinc-100 dark:bg-zinc-900 text-xs font-semibold hover:bg-emerald-500/15 transition-colors shrink-0">☕ Coffee</button>
+          <button onclick="appendNoteEmoji('🎟️ Event tix')" class="px-3 py-1 rounded-full bg-zinc-100 dark:bg-zinc-900 text-xs font-semibold hover:bg-emerald-500/15 transition-colors shrink-0">🎟️ Tickets</button>
+          <button onclick="appendNoteEmoji('🎮 Split game')" class="px-3 py-1 rounded-full bg-zinc-100 dark:bg-zinc-900 text-xs font-semibold hover:bg-emerald-500/15 transition-colors shrink-0">🎮 Gaming</button>
+        </div>
+
+        <!-- Picker Tabs: Online Global vs Friends -->
+        <div class="flex items-center justify-between mt-1 mb-2 shrink-0">
+          <div class="flex items-center gap-2">
+            <button onclick="setModalDirectoryTab('global')" id="modal-dir-global" class="text-xs font-extrabold px-3 py-1 rounded-full bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 transition-colors">
+              Global Online
+            </button>
+            <button onclick="setModalDirectoryTab('friends')" id="modal-dir-friends" class="text-xs font-extrabold px-3 py-1 rounded-full bg-zinc-100 dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 transition-colors">
+              Friends
+            </button>
+          </div>
+          <span class="text-[10px] font-mono text-emerald-600 dark:text-mint-400">LIVE NOW</span>
+        </div>
+
+        <!-- Suggested Contacts List -->
+        <div id="contacts-list" class="flex-1 space-y-1.5 overflow-y-auto pr-1">
+          <!-- Populated via JS -->
+        </div>
+      </div>
+
+      <div class="text-center text-[10px] font-mono text-zinc-400 pt-2 shrink-0">
+        SIMULATOR MODE • INSTANT P2P DELIVERY
+      </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- SUCCESS RECEIPT & CONFETTI CELEBRATION OVERLAY            -->
+    <!-- ========================================================= -->
+    <div id="success-overlay" class="hidden absolute inset-0 z-50 bg-white dark:bg-[#0B0F0D] flex flex-col items-center justify-between p-8 text-center">
+      <canvas id="confetti-canvas" class="absolute inset-0 pointer-events-none w-full h-full"></canvas>
+
+      <div class="w-full flex justify-end z-10">
+        <span class="text-[10px] font-mono font-bold uppercase px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-mint-400 border border-emerald-500/30">
+          SIMULATOR RECEIPT
+        </span>
+      </div>
+
+      <div class="flex flex-col items-center z-10 my-auto">
+        <!-- Animated Checkmark Circle -->
+        <div class="w-24 h-24 mb-6 relative flex items-center justify-center">
+          <svg class="w-24 h-24 text-mint-500" viewBox="0 0 100 100">
+            <circle class="check-circle" cx="50" cy="50" r="45" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>
+            <path class="check-mark" d="M30 52 L44 66 L72 36" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+
+        <h2 id="success-title" class="text-2xl font-black tracking-tight mb-2">
+          You sent $25.00
+        </h2>
+        <p id="success-subtitle" class="text-sm font-medium text-zinc-500 dark:text-zinc-400 mb-6">
+          to <span class="font-bold text-zinc-900 dark:text-white">@alex_j</span>
+        </p>
+
+        <!-- Receipt Summary Pill -->
+        <div class="bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl px-5 py-3.5 w-full max-w-[280px] text-left space-y-1.5">
+          <div class="flex justify-between text-xs">
+            <span class="text-zinc-400">Status</span>
+            <span class="font-bold text-emerald-600 dark:text-mint-400">Completed (Play)</span>
+          </div>
+          <div class="flex justify-between text-xs">
+            <span class="text-zinc-400">Note</span>
+            <span id="success-note" class="font-semibold truncate max-w-[150px]">🍕 Pizza night</span>
+          </div>
+          <div class="flex justify-between text-xs">
+            <span class="text-zinc-400">Reference</span>
+            <span id="success-ref" class="font-mono text-[11px] text-zinc-500">#SIM-84920</span>
+          </div>
+        </div>
+      </div>
+
+      <button onclick="dismissSuccess()" class="z-10 w-full py-4 rounded-full bg-mint-500 hover:bg-mint-600 text-zinc-950 font-black text-base shadow-lg shadow-mint-glow transition-all active:scale-95">
+        Done
+      </button>
+    </div>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. STATE, USER PROFILE & REAL-TIME PRESENCE SETUP
+    // =========================================================================
+    const TAB_SESSION_ID = 'tab_' + Math.random().toString(36).slice(2, 10);
+    const STORAGE_PROFILE_KEY = 'mintdrop_user_profile_v1';
+    const STORAGE_FRIENDS_KEY = 'mintdrop_friends_v1';
+    const STORAGE_PRESENCE_KEY = 'mintdrop_live_tabs_v1';
+
+    // Load saved profile or generate a fun default
+    function loadUserProfile() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_PROFILE_KEY));
+        if (saved && saved.handle) return saved;
+      } catch (e) {}
+      const num = Math.floor(100 + Math.random() * 899);
+      return {
+        name: `Player ${num}`,
+        handle: `@player_${num}`,
+        color: 'bg-mint-500 text-zinc-950'
+      };
+    }
+
+    function loadSavedFriends() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_FRIENDS_KEY));
+        if (Array.isArray(saved)) return saved;
+      } catch (e) {}
+      return [
+        { name: 'Alex Jordan', handle: '@alex_j', color: 'bg-emerald-500 text-white' },
+        { name: 'Sam Chen', handle: '@sam_chen', color: 'bg-indigo-500 text-white' }
+      ];
+    }
+
+    const state = {
+      profile: loadUserProfile(),
+      balance: 1420.50,
+      inputAmount: '0',
+      currentTab: 'keypad',
+      peopleSubTab: 'global',      // 'global' or 'friends'
+      modalDirTab: 'global',       // 'global' or 'friends'
+      transferMode: 'pay',         // 'pay' or 'request'
+      selectedContact: null,
+      tempAvatarColor: 'bg-mint-500 text-zinc-950',
+      activityFilter: 'all',
+      soundEnabled: true,
+      cardDigitsVisible: false,
+      cardTheme: 'emerald',
+      friends: loadSavedFriends(),
+      liveTabs: {},                // Real open browser tabs keyed by sessionId
+      incomingRequests: [],        // Live requests received from other tabs/users
+      // Realistic active online users currently browsing the app/website
+      simulatedOnlineUsers: [
+        { name: 'Alex Jordan', handle: '@alex_j', color: 'bg-emerald-500 text-white', status: 'Splitting dinner', online: true },
+        { name: 'Sam Chen', handle: '@sam_chen', color: 'bg-indigo-500 text-white', status: 'Online now', online: true },
+        { name: 'Maya Lin', handle: '@maya_lin', color: 'bg-rose-500 text-white', status: 'In Keypad', online: true },
+        { name: 'Taylor Morgan', handle: '@taylor_m', color: 'bg-amber-500 text-zinc-950', status: 'Customizing Card', online: true },
+        { name: 'Devon Brooks', handle: '@devon_b', color: 'bg-cyan-500 text-zinc-950', status: 'Online now', online: true },
+        { name: 'Zoe Vance', handle: '@zoe_v', color: 'bg-fuchsia-500 text-white', status: 'Active just now', online: true }
+      ],
+      transactions: [
+        { id: 'SIM-90412', type: 'received', name: 'Alex Jordan', handle: '@alex_j', note: '🍕 Friday pizza split', amount: 34.50, time: 'Just now', color: 'bg-emerald-500 text-white' },
+        { id: 'SIM-90388', type: 'sent', name: 'Sam Chen', handle: '@sam_chen', note: '☕ Cold brew & croissant', amount: 12.75, time: '2h ago', color: 'bg-indigo-500 text-white' },
+        { id: 'SIM-90210', type: 'topup', name: 'Play Cash Top-Up', handle: 'MintDrop Vault', note: '✨ Sandbox Reload', amount: 500.00, time: 'Yesterday', color: 'bg-teal-500 text-white' },
+        { id: 'SIM-89941', type: 'sent', name: 'Taylor Morgan', handle: '@taylor_m', note: '🎟️ Indie synth show', amount: 65.00, time: 'Dec 5', color: 'bg-amber-500 text-zinc-950' }
+      ]
+    };
+
+    // =========================================================================
+    // 2. CROSS-TAB REAL-TIME PRESENCE & P2P CHANNEL (BroadcastChannel + Storage)
+    // =========================================================================
+    const presenceChannel = ('BroadcastChannel' in window)
+      ? new BroadcastChannel('mintdrop_live_presence')
+      : null;
+
+    function broadcastPresence(type = 'HEARTBEAT') {
+      const payload = {
+        type,
+        sessionId: TAB_SESSION_ID,
+        name: state.profile.name,
+        handle: state.profile.handle,
+        color: state.profile.color,
+        timestamp: Date.now()
+      };
+
+      // 1. Update shared localStorage registry so newly opened tabs immediately see active tabs
+      try {
+        const registry = JSON.parse(localStorage.getItem(STORAGE_PRESENCE_KEY) || '{}');
+        registry[TAB_SESSION_ID] = payload;
+        // Prune stale sessions older than 12s
+        const now = Date.now();
+        Object.keys(registry).forEach(k => {
+          if (now - registry[k].timestamp > 12000) delete registry[k];
+        });
+        localStorage.setItem(STORAGE_PRESENCE_KEY, JSON.stringify(registry));
+        syncLiveTabsFromRegistry(registry);
+      } catch (e) {}
+
+      // 2. Broadcast over BroadcastChannel for zero-latency cross-tab updates
+      if (presenceChannel) {
+        presenceChannel.postMessage(payload);
+      }
+    }
+
+    function syncLiveTabsFromRegistry(registry) {
+      const now = Date.now();
+      const activeOthers = {};
+      Object.values(registry).forEach(entry => {
+        if (entry.sessionId !== TAB_SESSION_ID && (now - entry.timestamp < 12000)) {
+          activeOthers[entry.sessionId] = entry;
+        }
+      });
+      state.liveTabs = activeOthers;
+      refreshOnlineCounters();
+      if (state.currentTab === 'people') renderPeopleDirectory();
+      if (!document.getElementById('transfer-modal').classList.contains('hidden')) renderModalDirectory();
+    }
+
+    function readRegistryFromStorage() {
+      try {
+        const registry = JSON.parse(localStorage.getItem(STORAGE_PRESENCE_KEY) || '{}');
+        syncLiveTabsFromRegistry(registry);
+      } catch (e) {}
+    }
+
+    if (presenceChannel) {
+      presenceChannel.onmessage = (event) => {
+        const msg = event.data;
+        if (!msg || msg.sessionId === TAB_SESSION_ID) return;
+
+        if (msg.type === 'HEARTBEAT' || msg.type === 'JOIN') {
+          state.liveTabs[msg.sessionId] = { ...msg, timestamp: Date.now() };
+          refreshOnlineCounters();
+          if (state.currentTab === 'people') renderPeopleDirectory();
+          if (!document.getElementById('transfer-modal').classList.contains('hidden')) renderModalDirectory();
+          if (msg.type === 'JOIN') {
+            showToast(`${msg.handle} just came online!`);
+            broadcastPresence('HEARTBEAT');
+          }
+        } else if (msg.type === 'LEAVE') {
+          delete state.liveTabs[msg.sessionId];
+          refreshOnlineCounters();
+          if (state.currentTab === 'people') renderPeopleDirectory();
+        } else if (msg.type === 'P2P_PAY') {
+          // Check if this payment is addressed to our @handle or sessionId
+          if (msg.toHandle.toLowerCase() === state.profile.handle.toLowerCase() || msg.toSessionId === TAB_SESSION_ID) {
+            const oldBal = state.balance;
+            state.balance += msg.amount;
+            animateBalanceRoll(oldBal, state.balance);
+            playCashChime();
+            showToast(`💸 ${msg.fromHandle} sent you ${formatCurrency(msg.amount)}!`);
+
+            state.transactions.unshift({
+              id: msg.refId,
+              type: 'received',
+              name: msg.fromName,
+              handle: msg.fromHandle,
+              note: msg.note,
+              amount: msg.amount,
+              time: 'Just now',
+              color: msg.fromColor || 'bg-mint-500 text-zinc-950'
+            });
+            renderActivity();
+          }
+        } else if (msg.type === 'P2P_REQUEST') {
+          if (msg.toHandle.toLowerCase() === state.profile.handle.toLowerCase() || msg.toSessionId === TAB_SESSION_ID) {
+            playClickSound(720);
+            showToast(`🔔 ${msg.fromHandle} requested ${formatCurrency(msg.amount)}`);
+            state.incomingRequests.unshift(msg);
+            updateRequestBadges();
+            renderActivity();
+          }
+        }
+      };
+    }
+
+    window.addEventListener('storage', (e) => {
+      if (e.key === STORAGE_PRESENCE_KEY) {
+        readRegistryFromStorage();
+      }
+    });
+
+    window.addEventListener('beforeunload', () => {
+      try {
+        const registry = JSON.parse(localStorage.getItem(STORAGE_PRESENCE_KEY) || '{}');
+        delete registry[TAB_SESSION_ID];
+        localStorage.setItem(STORAGE_PRESENCE_KEY, JSON.stringify(registry));
+      } catch (e) {}
+      if (presenceChannel) {
+        presenceChannel.postMessage({ type: 'LEAVE', sessionId: TAB_SESSION_ID });
+      }
+    });
+
+    // Periodic heartbeat every 3.5 seconds
+    setInterval(() => broadcastPresence('HEARTBEAT'), 3500);
+
+    // Build unified Global Online list (Real Open Browser Tabs first + Live Simulated Active Users)
+    function getGlobalOnlineUsers() {
+      const combined = [];
+      const seenHandles = new Set();
+
+      // 1. Real open browser tabs / windows right now
+      Object.values(state.liveTabs).forEach(tab => {
+        const key = tab.handle.toLowerCase();
+        seenHandles.add(key);
+        combined.push({
+          name: tab.name,
+          handle: tab.handle,
+          color: tab.color || 'bg-mint-500 text-zinc-950',
+          status: 'Live Window • Online Now',
+          isLiveTab: true,
+          sessionId: tab.sessionId,
+          online: true
+        });
+      });
+
+      // 2. Active simulated site users (excluding if handle collides with self or live tab)
+      state.simulatedOnlineUsers.forEach(u => {
+        const key = u.handle.toLowerCase();
+        if (!seenHandles.has(key) && key !== state.profile.handle.toLowerCase()) {
+          seenHandles.add(key);
+          combined.push({
+            ...u,
+            isLiveTab: false
+          });
+        }
+      });
+
+      return combined;
+    }
+
+    function isFriend(handle) {
+      return state.friends.some(f => f.handle.toLowerCase() === handle.toLowerCase());
+    }
+
+    function toggleFriend(name, handle, color) {
+      const idx = state.friends.findIndex(f => f.handle.toLowerCase() === handle.toLowerCase());
+      if (idx >= 0) {
+        state.friends.splice(idx, 1);
+        playClickSound(380);
+        showToast(`Removed ${handle} from Friends`);
+      } else {
+        state.friends.unshift({ name, handle, color: color || 'bg-emerald-500 text-white' });
+        playClickSound(680);
+        showToast(`Added ${handle} to Friends!`);
+      }
+      try {
+        localStorage.setItem(STORAGE_FRIENDS_KEY, JSON.stringify(state.friends));
+      } catch (e) {}
+      refreshOnlineCounters();
+      renderPeopleDirectory();
+      if (!document.getElementById('transfer-modal').classList.contains('hidden')) renderModalDirectory();
+    }
+
+    function refreshOnlineCounters() {
+      const globalList = getGlobalOnlineUsers();
+      const count = globalList.length;
+      document.getElementById('online-count-label').textContent = `${count} active on MintDrop right now`;
+      document.getElementById('global-badge-count').textContent = count;
+      document.getElementById('friends-badge-count').textContent = state.friends.length;
+    }
+
+    function updateRequestBadges() {
+      const badge = document.getElementById('nav-request-badge');
+      if (state.incomingRequests.length > 0) {
+        badge.textContent = state.incomingRequests.length;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    // =========================================================================
+    // 3. USER PROFILE & @USERNAME MANAGEMENT
+    // =========================================================================
+    function getInitials(name, handle) {
+      const clean = (name || handle.replace('@', '') || 'YO').trim();
+      const parts = clean.split(/\s+/);
+      if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+      return clean.slice(0, 2).toUpperCase();
+    }
+
+    function syncProfileUI() {
+      const { name, handle, color } = state.profile;
+      const initials = getInitials(name, handle);
+
+      const headerAvatar = document.getElementById('header-avatar');
+      headerAvatar.className = `w-7 h-7 rounded-full ${color} font-black text-xs flex items-center justify-center shrink-0 shadow-sm`;
+      headerAvatar.textContent = initials;
+
+      document.getElementById('header-username').textContent = handle;
+      document.getElementById('card-tab-handle').textContent = handle;
+      document.getElementById('card-holder-badge').textContent = handle;
+      document.getElementById('people-my-handle').textContent = handle;
+    }
+
+    function openProfileModal() {
+      playClickSound(560);
+      state.tempAvatarColor = state.profile.color;
+      document.getElementById('profile-name-input').value = state.profile.name;
+      document.getElementById('profile-handle-input').value = state.profile.handle.replace(/^@/, '');
+      updateProfileModalPreview();
+      document.getElementById('profile-modal').classList.remove('hidden');
+    }
+
+    function closeProfileModal() {
+      playClickSound(400);
+      document.getElementById('profile-modal').classList.add('hidden');
+    }
+
+    function selectProfileColor(colorClasses) {
+      playClickSound(600);
+      state.tempAvatarColor = colorClasses;
+      updateProfileModalPreview();
+    }
+
+    function updateProfileModalPreview() {
+      const nameVal = document.getElementById('profile-name-input').value.trim();
+      const handleVal = document.getElementById('profile-handle-input').value.trim();
+      const preview = document.getElementById('profile-preview-avatar');
+      preview.className = `w-20 h-20 rounded-full ${state.tempAvatarColor} font-black text-2xl flex items-center justify-center shadow-lg mb-3 transition-colors`;
+      preview.textContent = getInitials(nameVal, handleVal);
+    }
+
+    document.getElementById('profile-name-input').addEventListener('input', updateProfileModalPreview);
+    document.getElementById('profile-handle-input').addEventListener('input', updateProfileModalPreview);
+
+    function saveProfile() {
+      const rawName = document.getElementById('profile-name-input').value.trim();
+      let rawHandle = document.getElementById('profile-handle-input').value.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+
+      if (!rawHandle) {
+        showToast('Please enter a valid @username');
+        playClickSound(200);
+        return;
+      }
+
+      state.profile = {
+        name: rawName || rawHandle,
+        handle: '@' + rawHandle,
+        color: state.tempAvatarColor
+      };
+
+      try {
+        localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(state.profile));
+      } catch (e) {}
+
+      syncProfileUI();
+      broadcastPresence('HEARTBEAT');
+      playCashChime();
+      showToast(`Profile updated to ${state.profile.handle}`);
+      closeProfileModal();
+    }
+
+    // =========================================================================
+    // 4. WEB AUDIO SYNTHESIZED TACTILE FEEDBACK
+    // =========================================================================
+    let audioCtx = null;
+
+    function initAudio() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContext();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    function playClickSound(pitch = 520) {
+      if (!state.soundEnabled) return;
+      try {
+        initAudio();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(pitch, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(140, audioCtx.currentTime + 0.045);
+
+        gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.045);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.05);
+      } catch (e) {}
+    }
+
+    function playCashChime() {
+      if (!state.soundEnabled) return;
+      try {
+        initAudio();
+        const notes = [587.33, 880, 1174.66];
+        notes.forEach((freq, idx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'triangle';
+          const startTime = audioCtx.currentTime + idx * 0.075;
+          osc.frequency.setValueAtTime(freq, startTime);
+
+          gain.gain.setValueAtTime(0.001, startTime);
+          gain.gain.linearRampToValueAtTime(0.16, startTime + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0008, startTime + 0.45);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(startTime);
+          osc.stop(startTime + 0.46);
+        });
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 5. KEYPAD INPUT & SMOOTH NUMBER FORMATTING
+    // =========================================================================
+    function formatCurrency(num) {
+      return '$' + Number(num).toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+    }
+
+    function updateKeypadDisplay() {
+      const displayEl = document.getElementById('keypad-display');
+      let raw = state.inputAmount;
+
+      const parts = raw.split('.');
+      const intFormatted = Number(parts[0] || '0').toLocaleString('en-US');
+      const formatted = parts.length > 1 ? `${intFormatted}.${parts[1]}` : intFormatted;
+
+      displayEl.textContent = formatted;
+
+      displayEl.classList.remove('text-6xl', 'sm:text-7xl', 'text-5xl', 'sm:text-6xl', 'text-4xl', 'sm:text-5xl');
+      if (formatted.length > 8) {
+        displayEl.classList.add('text-4xl', 'sm:text-5xl');
+      } else if (formatted.length > 6) {
+        displayEl.classList.add('text-5xl', 'sm:text-6xl');
+      } else {
+        displayEl.classList.add('text-6xl', 'sm:text-7xl');
+      }
+
+      displayEl.classList.remove('digit-pop');
+      void displayEl.offsetWidth;
+      displayEl.classList.add('digit-pop');
+    }
+
+    function triggerShake() {
+      const wrapper = document.getElementById('amount-wrapper');
+      wrapper.classList.remove('animate-shake');
+      void wrapper.offsetWidth;
+      wrapper.classList.add('animate-shake');
+      playClickSound(180);
+    }
+
+    function pressKey(key) {
+      let current = state.inputAmount;
+
+      if (key === '.') {
+        if (current.includes('.')) {
+          triggerShake();
+          return;
+        }
+        state.inputAmount = current + '.';
+        playClickSound(600);
+        updateKeypadDisplay();
+        return;
+      }
+
+      if (current.includes('.')) {
+        const decimals = current.split('.')[1];
+        if (decimals.length >= 2) {
+          triggerShake();
+          return;
+        }
+      }
+
+      const nextVal = current === '0' ? key : current + key;
+      if (parseFloat(nextVal) > 99999.99) {
+        triggerShake();
+        showToast('Max simulator entry is $99,999.99');
+        return;
+      }
+
+      state.inputAmount = nextVal;
+      playClickSound(480 + parseInt(key, 10) * 25);
+      updateKeypadDisplay();
+    }
+
+    function pressBackspace() {
+      playClickSound(360);
+      if (state.inputAmount.length <= 1) {
+        state.inputAmount = '0';
+      } else {
+        state.inputAmount = state.inputAmount.slice(0, -1);
+      }
+      updateKeypadDisplay();
+    }
+
+    function clearAmount() {
+      playClickSound(290);
+      state.inputAmount = '0';
+      updateKeypadDisplay();
+    }
+
+    function setQuickAmount(val) {
+      playClickSound(640);
+      state.inputAmount = val;
+      updateKeypadDisplay();
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (state.currentTab !== 'keypad') return;
+      if (!document.getElementById('transfer-modal').classList.contains('hidden')) return;
+      if (!document.getElementById('profile-modal').classList.contains('hidden')) return;
+      if (!document.getElementById('success-overlay').classList.contains('hidden')) return;
+
+      if ((e.key >= '0' && e.key <= '9') || e.key === '.') {
+        const btn = document.querySelector(`[data-key="${e.key}"]`);
+        if (btn) {
+          btn.classList.add('pressed');
+          setTimeout(() => btn.classList.remove('pressed'), 100);
+        }
+        pressKey(e.key);
+      } else if (e.key === 'Backspace') {
+        pressBackspace();
+      }
+    });
+
+    function animateBalanceRoll(startVal, endVal, duration = 650) {
+      const headerEl = document.getElementById('header-balance');
+      const tabEl = document.getElementById('balance-tab-amount');
+      const startTime = performance.now();
+
+      function step(now) {
+        const elapsed = now - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        const ease = 1 - Math.pow(1 - progress, 4);
+        const current = startVal + (endVal - startVal) * ease;
+        const formatted = formatCurrency(current);
+
+        headerEl.textContent = formatted;
+        tabEl.textContent = formatted;
+
+        if (progress < 1) {
+          requestAnimationFrame(step);
+        } else {
+          headerEl.textContent = formatCurrency(endVal);
+          tabEl.textContent = formatCurrency(endVal);
+        }
+      }
+      requestAnimationFrame(step);
+    }
+
+    // =========================================================================
+    // 6. PEOPLE TAB: FRIENDS & GLOBAL ONLINE DIRECTORY
+    // =========================================================================
+    function setPeopleSubTab(sub) {
+      playClickSound(540);
+      state.peopleSubTab = sub;
+
+      const globalBtn = document.getElementById('subtab-global');
+      const friendsBtn = document.getElementById('subtab-friends');
+
+      if (sub === 'global') {
+        globalBtn.className = 'py-2 px-3 rounded-xl text-xs font-extrabold bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm transition-all flex items-center justify-center gap-1.5';
+        friendsBtn.className = 'py-2 px-3 rounded-xl text-xs font-extrabold text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-all flex items-center justify-center gap-1.5';
+      } else {
+        friendsBtn.className = 'py-2 px-3 rounded-xl text-xs font-extrabold bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm transition-all flex items-center justify-center gap-1.5';
+        globalBtn.className = 'py-2 px-3 rounded-xl text-xs font-extrabold text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-all flex items-center justify-center gap-1.5';
+      }
+
+      renderPeopleDirectory();
+    }
+
+    function renderPeopleDirectory() {
+      const container = document.getElementById('people-list');
+      const query = (document.getElementById('people-search').value || '').toLowerCase().trim();
+      const globalUsers = getGlobalOnlineUsers();
+      const onlineMap = new Map(globalUsers.map(u => [u.handle.toLowerCase(), u]));
+
+      let listToRender = [];
+
+      if (state.peopleSubTab === 'global') {
+        listToRender = globalUsers;
+      } else {
+        // Merge saved friends with live online status
+        listToRender = state.friends.map(f => {
+          const liveMatch = onlineMap.get(f.handle.toLowerCase());
+          return {
+            ...f,
+            online: !!liveMatch,
+            isLiveTab: liveMatch ? liveMatch.isLiveTab : false,
+            sessionId: liveMatch ? liveMatch.sessionId : null,
+            status: liveMatch ? liveMatch.status : 'Offline'
+          };
+        });
+      }
+
+      if (query) {
+        listToRender = listToRender.filter(u =>
+          u.name.toLowerCase().includes(query) || u.handle.toLowerCase().includes(query)
+        );
+      }
+
+      if (listToRender.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-10 text-zinc-400 text-xs font-medium">
+            ${state.peopleSubTab === 'friends'
+              ? 'No friends added yet. Switch to Global Online to add people!'
+              : 'No online users match your search.'}
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = listToRender.map(u => {
+        const initials = getInitials(u.name, u.handle);
+        const alreadyFriend = isFriend(u.handle);
+        const safeName = u.name.replace(/'/g, "\\'");
+        const safeHandle = u.handle.replace(/'/g, "\\'");
+        const safeColor = (u.color || 'bg-emerald-500 text-white').replace(/'/g, "\\'");
+
+        return `
+          <div class="p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-900/80 border border-zinc-200/70 dark:border-zinc-800/90 flex items-center justify-between gap-2 transition-all hover:border-mint-500/40">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="relative shrink-0">
+                <div class="w-11 h-11 rounded-full ${u.color || 'bg-emerald-500 text-white'} font-extrabold text-xs flex items-center justify-center shadow-sm">
+                  ${initials}
+                </div>
+                <span class="absolute bottom-0 right-0 w-3 h-3 rounded-full ${u.online ? 'bg-mint-500' : 'bg-zinc-400'} ring-2 ring-white dark:ring-zinc-900"></span>
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-sm font-bold truncate">${u.name}</span>
+                  ${u.isLiveTab ? `<span class="text-[9px] font-mono font-extrabold px-1.5 py-0.5 rounded bg-mint-500/20 text-emerald-600 dark:text-mint-400 shrink-0">LIVE TAB</span>` : ''}
+                </div>
+                <div class="text-xs font-mono text-zinc-400 truncate">${u.handle}</div>
+                <div class="text-[10px] font-medium ${u.online ? 'text-emerald-600 dark:text-mint-400' : 'text-zinc-400'} truncate">
+                  ${u.status || (u.online ? 'Online now' : 'Offline')}
+                </div>
+              </div>
+            </div>
+
+            <!-- Action Buttons: Add Friend + Request + Pay -->
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="toggleFriend('${safeName}', '${safeHandle}', '${safeColor}')" title="${alreadyFriend ? 'Remove Friend' : 'Add Friend'}" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-colors ${alreadyFriend ? 'bg-emerald-500/15 text-emerald-600 dark:text-mint-400 border border-emerald-500/30' : 'bg-zinc-200/80 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-300 dark:hover:bg-zinc-700'}">
+                ${alreadyFriend ? 'Friend ✓' : '+ Add'}
+              </button>
+              <button onclick="quickStartTransfer('request', '${safeName}', '${safeHandle}', '${u.sessionId || ''}')" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-zinc-200/80 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 text-zinc-900 dark:text-white transition-colors">
+                Req
+              </button>
+              <button onclick="quickStartTransfer('pay', '${safeName}', '${safeHandle}', '${u.sessionId || ''}')" class="px-3 py-1.5 rounded-xl text-[11px] font-extrabold bg-mint-500 hover:bg-mint-600 text-zinc-950 shadow-sm transition-colors">
+                Pay
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function quickStartTransfer(mode, name, handle, sessionId = '') {
+      const currentKeypadAmt = parseFloat(state.inputAmount);
+      const initialAmount = (!isNaN(currentKeypadAmt) && currentKeypadAmt > 0) ? currentKeypadAmt : 25;
+      openTransferFlow(mode, { name, handle, sessionId }, initialAmount);
+    }
+
+    // =========================================================================
+    // 7. PAYMENT & REQUEST FLOW + P2P BROADCAST + CONFETTI
+    // =========================================================================
+    function setModalDirectoryTab(tab) {
+      playClickSound(520);
+      state.modalDirTab = tab;
+
+      const gBtn = document.getElementById('modal-dir-global');
+      const fBtn = document.getElementById('modal-dir-friends');
+      if (tab === 'global') {
+        gBtn.className = 'text-xs font-extrabold px-3 py-1 rounded-full bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 transition-colors';
+        fBtn.className = 'text-xs font-extrabold px-3 py-1 rounded-full bg-zinc-100 dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 transition-colors';
+      } else {
+        fBtn.className = 'text-xs font-extrabold px-3 py-1 rounded-full bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 transition-colors';
+        gBtn.className = 'text-xs font-extrabold px-3 py-1 rounded-full bg-zinc-100 dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 transition-colors';
+      }
+      renderModalDirectory();
+    }
+
+    function renderModalDirectory() {
+      const container = document.getElementById('contacts-list');
+      const globalUsers = getGlobalOnlineUsers();
+      const onlineMap = new Map(globalUsers.map(u => [u.handle.toLowerCase(), u]));
+
+      const list = state.modalDirTab === 'global'
+        ? globalUsers
+        : state.friends.map(f => {
+            const live = onlineMap.get(f.handle.toLowerCase());
+            return { ...f, online: !!live, isLiveTab: live?.isLiveTab, sessionId: live?.sessionId };
+          });
+
+      if (list.length === 0) {
+        container.innerHTML = `<div class="text-center py-8 text-xs text-zinc-400">No contacts in this list yet.</div>`;
+        return;
+      }
+
+      container.innerHTML = list.map(c => {
+        const initials = getInitials(c.name, c.handle);
+        const safeName = c.name.replace(/'/g, "\\'");
+        const safeHandle = c.handle.replace(/'/g, "\\'");
+        return `
+          <button onclick="selectContact('${safeName}', '${safeHandle}', '${c.sessionId || ''}')" class="w-full flex items-center justify-between p-2.5 rounded-2xl hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors text-left">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="relative shrink-0">
+                <div class="w-10 h-10 rounded-full ${c.color || 'bg-emerald-500 text-white'} font-extrabold text-xs flex items-center justify-center shadow-sm">
+                  ${initials}
+                </div>
+                <span class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ${c.online ? 'bg-mint-500' : 'bg-zinc-400'} ring-2 ring-white dark:ring-[#0B0F0D]"></span>
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-sm font-bold leading-tight truncate">${c.name}</span>
+                  ${c.isLiveTab ? `<span class="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-mint-500/20 text-emerald-600 dark:text-mint-400">LIVE TAB</span>` : ''}
+                </div>
+                <div class="text-xs font-mono text-zinc-400">${c.handle}</div>
+              </div>
+            </div>
+            <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-300">Select</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectContact(name, handle, sessionId = '') {
+      playClickSound(580);
+      document.getElementById('recipient-input').value = `${handle} (${name})`;
+      state.selectedContact = { name, handle, sessionId };
+    }
+
+    function appendNoteEmoji(text) {
+      playClickSound(620);
+      document.getElementById('note-input').value = text;
+    }
+
+    function openTransferFlow(mode, preselectedUser = null, overrideAmount = null) {
+      let amount = overrideAmount !== null ? overrideAmount : parseFloat(state.inputAmount);
+
+      if (!preselectedUser && (isNaN(amount) || amount <= 0)) {
+        triggerShake();
+        showToast('Enter a play-money amount first');
+        return;
+      }
+
+      if (mode === 'pay' && !preselectedUser && amount > state.balance) {
+        triggerShake();
+        showToast('Insufficient play balance — top up in Card tab!');
+        return;
+      }
+
+      playClickSound(660);
+      state.transferMode = mode;
+      state.selectedContact = preselectedUser;
+
+      document.getElementById('modal-action-label').textContent = mode === 'pay' ? 'Send Play Money' : 'Request Play Money';
+      document.getElementById('modal-amount-input').value = amount > 0 ? amount.toFixed(2) : '25.00';
+      document.getElementById('confirm-transfer-btn').textContent = mode === 'pay' ? 'Pay' : 'Request';
+      document.getElementById('recipient-input').value = preselectedUser ? `${preselectedUser.handle} (${preselectedUser.name})` : '';
+      document.getElementById('note-input').value = '';
+
+      renderModalDirectory();
+      document.getElementById('transfer-modal').classList.remove('hidden');
+    }
+
+    function closeTransferFlow() {
+      playClickSound(400);
+      document.getElementById('transfer-modal').classList.add('hidden');
+    }
+
+    function executeTransfer() {
+      const recipientRaw = document.getElementById('recipient-input').value.trim();
+      if (!recipientRaw) {
+        showToast('Choose or type a @username');
+        playClickSound(200);
+        return;
+      }
+
+      const amount = parseFloat(document.getElementById('modal-amount-input').value);
+      if (isNaN(amount) || amount <= 0 || amount > 99999.99) {
+        showToast('Enter a valid amount ($0.01 – $99,999.99)');
+        playClickSound(200);
+        return;
+      }
+
+      if (state.transferMode === 'pay' && amount > state.balance) {
+        showToast('Insufficient play balance — top up in Card tab!');
+        playClickSound(200);
+        return;
+      }
+
+      const note = document.getElementById('note-input').value.trim() || '✨ MintDrop Play Transfer';
+      const refId = 'SIM-' + Math.floor(10000 + Math.random() * 90000);
+
+      const displayName = state.selectedContact ? state.selectedContact.name : recipientRaw;
+      const displayHandle = state.selectedContact
+        ? state.selectedContact.handle
+        : (recipientRaw.startsWith('@') ? recipientRaw.split(' ')[0] : '@' + recipientRaw.toLowerCase().replace(/\s+/g, '_'));
+      const targetSessionId = state.selectedContact?.sessionId || '';
+
+      // Check if recipient is a live open browser tab
+      const isRecipientLiveTab = !!targetSessionId || Object.values(state.liveTabs).some(t => t.handle.toLowerCase() === displayHandle.toLowerCase());
+
+      const oldBalance = state.balance;
+      let newBalance = oldBalance;
+
+      if (state.transferMode === 'pay') {
+        newBalance = Math.max(0, oldBalance - amount);
+        state.transactions.unshift({
+          id: refId,
+          type: 'sent',
+          name: displayName,
+          handle: displayHandle,
+          note: note,
+          amount: amount,
+          time: 'Just now',
+          color: 'bg-mint-500 text-zinc-950'
+        });
+
+        // Broadcast P2P payment to open browser tabs
+        if (presenceChannel) {
+          presenceChannel.postMessage({
+            type: 'P2P_PAY',
+            refId,
+            fromSessionId: TAB_SESSION_ID,
+            fromName: state.profile.name,
+            fromHandle: state.profile.handle,
+            fromColor: state.profile.color,
+            toHandle: displayHandle,
+            toSessionId: targetSessionId,
+            amount,
+            note
+          });
+        }
+      } else {
+        if (isRecipientLiveTab && presenceChannel) {
+          // Send real-time request to the other open tab!
+          presenceChannel.postMessage({
+            type: 'P2P_REQUEST',
+            refId,
+            fromSessionId: TAB_SESSION_ID,
+            fromName: state.profile.name,
+            fromHandle: state.profile.handle,
+            fromColor: state.profile.color,
+            toHandle: displayHandle,
+            toSessionId: targetSessionId,
+            amount,
+            note
+          });
+          showToast(`Sent live request to ${displayHandle}'s window!`);
+        } else {
+          // Simulated online user fulfills request immediately
+          newBalance = oldBalance + amount;
+          state.transactions.unshift({
+            id: refId,
+            type: 'received',
+            name: displayName,
+            handle: displayHandle,
+            note: note + ' (Request Paid)',
+            amount: amount,
+            time: 'Just now',
+            color: 'bg-emerald-500 text-white'
+          });
+        }
+      }
+
+      state.balance = newBalance;
+      animateBalanceRoll(oldBalance, newBalance);
+
+      // Update Success Screen
+      if (state.transferMode === 'pay') {
+        document.getElementById('success-title').textContent = `You sent ${formatCurrency(amount)}`;
+        document.getElementById('success-subtitle').innerHTML = `to <span class="font-bold text-zinc-900 dark:text-white">${displayHandle}</span>`;
+      } else if (isRecipientLiveTab) {
+        document.getElementById('success-title').textContent = `Requested ${formatCurrency(amount)}`;
+        document.getElementById('success-subtitle').innerHTML = `from live user <span class="font-bold text-zinc-900 dark:text-white">${displayHandle}</span>`;
+      } else {
+        document.getElementById('success-title').textContent = `${displayHandle} sent ${formatCurrency(amount)}`;
+        document.getElementById('success-subtitle').innerHTML = `for your play-money request`;
+      }
+
+      document.getElementById('success-note').textContent = note;
+      document.getElementById('success-ref').textContent = `#${refId}`;
+
+      document.getElementById('transfer-modal').classList.add('hidden');
+      document.getElementById('success-overlay').classList.remove('hidden');
+
+      playCashChime();
+      launchConfetti();
+      state.inputAmount = '0';
+      updateKeypadDisplay();
+      renderActivity();
+    }
+
+    function fulfillIncomingRequest(reqIndex) {
+      const req = state.incomingRequests[reqIndex];
+      if (!req) return;
+
+      if (req.amount > state.balance) {
+        showToast('Insufficient play balance — top up in Card tab!');
+        playClickSound(200);
+        return;
+      }
+
+      const oldBalance = state.balance;
+      state.balance -= req.amount;
+      animateBalanceRoll(oldBalance, state.balance);
+
+      state.transactions.unshift({
+        id: req.refId,
+        type: 'sent',
+        name: req.fromName,
+        handle: req.fromHandle,
+        note: req.note + ' (Paid Request)',
+        amount: req.amount,
+        time: 'Just now',
+        color: req.fromColor || 'bg-mint-500 text-zinc-950'
+      });
+
+      if (presenceChannel) {
+        presenceChannel.postMessage({
+          type: 'P2P_PAY',
+          refId: req.refId,
+          fromSessionId: TAB_SESSION_ID,
+          fromName: state.profile.name,
+          fromHandle: state.profile.handle,
+          fromColor: state.profile.color,
+          toHandle: req.fromHandle,
+          toSessionId: req.fromSessionId,
+          amount: req.amount,
+          note: req.note
+        });
+      }
+
+      state.incomingRequests.splice(reqIndex, 1);
+      updateRequestBadges();
+      playCashChime();
+      showToast(`Paid ${formatCurrency(req.amount)} to ${req.fromHandle}`);
+      renderActivity();
+    }
+
+    function dismissIncomingRequest(reqIndex) {
+      playClickSound(360);
+      state.incomingRequests.splice(reqIndex, 1);
+      updateRequestBadges();
+      renderActivity();
+    }
+
+    function dismissSuccess() {
+      playClickSound(500);
+      document.getElementById('success-overlay').classList.add('hidden');
+    }
+
+    function launchConfetti() {
+      const canvas = document.getElementById('confetti-canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = canvas.offsetWidth;
+      canvas.height = canvas.offsetHeight;
+
+      const colors = ['#00D64F', '#34d399', '#fbbf24', '#38bdf8', '#a78bfa'];
+      const particles = Array.from({ length: 65 }, () => ({
+        x: canvas.width / 2,
+        y: canvas.height * 0.42,
+        vx: (Math.random() - 0.5) * 14,
+        vy: (Math.random() - 0.85) * 15,
+        size: Math.random() * 7 + 4,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        rot: Math.random() * 360,
+        vRot: (Math.random() - 0.5) * 12,
+        alpha: 1
+      }));
+
+      function frame() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        let active = false;
+
+        particles.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.42;
+          p.vx *= 0.98;
+          p.rot += p.vRot;
+          p.alpha -= 0.014;
+
+          if (p.alpha > 0) {
+            active = true;
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, p.alpha);
+            ctx.translate(p.x, p.y);
+            ctx.rotate((p.rot * Math.PI) / 180);
+            ctx.fillStyle = p.color;
+            ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+            ctx.restore();
+          }
+        });
+
+        if (active) requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    }
+
+    // =========================================================================
+    // 8. BALANCE TOP-UP & VIRTUAL CARD CUSTOMIZER + CANVAS SIGNATURE PAD
+    // =========================================================================
+    function addPlayCash(amount) {
+      const oldBalance = state.balance;
+      const newBalance = oldBalance + amount;
+      state.balance = newBalance;
+
+      animateBalanceRoll(oldBalance, newBalance);
+      playCashChime();
+      showToast(`Added ${formatCurrency(amount)} Play Cash!`);
+
+      state.transactions.unshift({
+        id: 'SIM-' + Math.floor(10000 + Math.random() * 90000),
+        type: 'topup',
+        name: 'Play Cash Top-Up',
+        handle: 'MintDrop Vault',
+        note: '⚡ Instant Sandbox Deposit',
+        amount: amount,
+        time: 'Just now',
+        color: 'bg-mint-500 text-zinc-950'
+      });
+      renderActivity();
+    }
+
+    function setCardTheme(theme) {
+      playClickSound(560);
+      state.cardTheme = theme;
+      const card = document.getElementById('virtual-card');
+      card.className = 'relative w-full aspect-[1.586/1] rounded-3xl p-5 flex flex-col justify-between overflow-hidden shadow-xl transition-all duration-500 ';
+
+      if (theme === 'emerald') {
+        card.className += 'bg-gradient-to-br from-emerald-500 via-teal-600 to-zinc-900 text-white';
+      } else if (theme === 'obsidian') {
+        card.className += 'bg-gradient-to-br from-zinc-800 via-zinc-900 to-black text-white border border-zinc-700/70';
+      } else if (theme === 'holo') {
+        card.className += 'bg-gradient-to-br from-fuchsia-600 via-indigo-600 to-cyan-500 text-white';
+      } else if (theme === 'gold') {
+        card.className += 'bg-gradient-to-br from-amber-300 via-yellow-500 to-amber-700 text-zinc-950';
+      } else if (theme === 'arctic') {
+        card.className += 'bg-gradient-to-br from-white via-zinc-100 to-slate-300 text-zinc-900 border border-zinc-300';
+      }
+      syncSignatureToCard();
+    }
+
+    function toggleCardDetails() {
+      playClickSound(500);
+      state.cardDigitsVisible = !state.cardDigitsVisible;
+      const numEl = document.getElementById('card-number-display');
+      const btnEl = document.getElementById('toggle-card-info');
+
+      if (state.cardDigitsVisible) {
+        numEl.textContent = '0000 0000 0000 0000';
+        btnEl.textContent = 'Hide Simulated Digits';
+      } else {
+        numEl.textContent = '•••• •••• •••• 0000';
+        btnEl.textContent = 'Show Simulated Digits';
+      }
+    }
+
+    let sigCanvas, sigCtx, isDrawing = false;
+
+    function initSignaturePad() {
+      sigCanvas = document.getElementById('signature-pad');
+      sigCtx = sigCanvas.getContext('2d');
+
+      function resizePad() {
+        const rect = sigCanvas.getBoundingClientRect();
+        if (rect.width === 0) return;
+        sigCanvas.width = rect.width * 2;
+        sigCanvas.height = rect.height * 2;
+        sigCtx.scale(2, 2);
+        sigCtx.lineCap = 'round';
+        sigCtx.lineJoin = 'round';
+        sigCtx.lineWidth = 2.6;
+        sigCtx.strokeStyle = '#00D64F';
+      }
+
+      resizePad();
+      window.addEventListener('resize', resizePad);
+
+      const getPos = (e) => {
+        const rect = sigCanvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: clientX - rect.left,
+          y: clientY - rect.top
+        };
+      };
+
+      const startDraw = (e) => {
+        isDrawing = true;
+        const pos = getPos(e);
+        sigCtx.beginPath();
+        sigCtx.moveTo(pos.x, pos.y);
+      };
+
+      const draw = (e) => {
+        if (!isDrawing) return;
+        e.preventDefault();
+        const pos = getPos(e);
+        sigCtx.lineTo(pos.x, pos.y);
+        sigCtx.stroke();
+        syncSignatureToCard();
+      };
+
+      const stopDraw = () => {
+        if (isDrawing) {
+          isDrawing = false;
+          syncSignatureToCard();
+        }
+      };
+
+      sigCanvas.addEventListener('mousedown', startDraw);
+      sigCanvas.addEventListener('mousemove', draw);
+      window.addEventListener('mouseup', stopDraw);
+
+      sigCanvas.addEventListener('touchstart', startDraw, { passive: false });
+      sigCanvas.addEventListener('touchmove', draw, { passive: false });
+      sigCanvas.addEventListener('touchend', stopDraw);
+    }
+
+    function syncSignatureToCard() {
+      const previewCanvas = document.getElementById('card-signature-preview');
+      const pCtx = previewCanvas.getContext('2d');
+      const rect = previewCanvas.getBoundingClientRect();
+      if (rect.width === 0) return;
+
+      previewCanvas.width = rect.width * 2;
+      previewCanvas.height = rect.height * 2;
+      pCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+
+      pCtx.save();
+      pCtx.drawImage(sigCanvas, 0, 0, previewCanvas.width, previewCanvas.height);
+      pCtx.globalCompositeOperation = 'source-in';
+      pCtx.fillStyle = (state.cardTheme === 'gold' || state.cardTheme === 'arctic') ? '#09090b' : '#ffffff';
+      pCtx.fillRect(0, 0, previewCanvas.width, previewCanvas.height);
+      pCtx.restore();
+    }
+
+    function clearSignature() {
+      playClickSound(350);
+      const rect = sigCanvas.getBoundingClientRect();
+      sigCtx.clearRect(0, 0, rect.width, rect.height);
+      syncSignatureToCard();
+    }
+
+    // =========================================================================
+    // 9. ACTIVITY FEED & FILTERING
+    // =========================================================================
+    function setActivityFilter(filter) {
+      playClickSound(540);
+      state.activityFilter = filter;
+
+      document.querySelectorAll('.filter-pill').forEach(btn => {
+        btn.className = 'filter-pill px-3.5 py-1.5 rounded-full text-xs font-bold bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 transition-colors';
+      });
+      const activeBtn = document.getElementById(`filter-${filter}`);
+      activeBtn.className = 'filter-pill px-3.5 py-1.5 rounded-full text-xs font-bold bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 transition-colors';
+
+      renderActivity();
+    }
+
+    function renderActivity() {
+      // Render Incoming Requests Banner if any
+      const reqBox = document.getElementById('incoming-requests-box');
+      if (state.incomingRequests.length > 0) {
+        reqBox.classList.remove('hidden');
+        reqBox.innerHTML = state.incomingRequests.map((r, idx) => `
+          <div class="p-3 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-xs font-extrabold text-amber-600 dark:text-amber-300 truncate">
+                ${r.fromHandle} requested ${formatCurrency(r.amount)}
+              </div>
+              <div class="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">${r.note}</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="dismissIncomingRequest(${idx})" class="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">Decline</button>
+              <button onclick="fulfillIncomingRequest(${idx})" class="px-3 py-1 rounded-xl text-[11px] font-extrabold bg-mint-500 text-zinc-950">Pay</button>
+            </div>
+          </div>
+        `).join('');
+      } else {
+        reqBox.classList.add('hidden');
+      }
+
+      const listEl = document.getElementById('activity-list');
+      const query = document.getElementById('activity-search').value.toLowerCase().trim();
+
+      const filtered = state.transactions.filter(tx => {
+        const matchesFilter = state.activityFilter === 'all' || tx.type === state.activityFilter;
+        const matchesQuery = !query ||
+          tx.name.toLowerCase().includes(query) ||
+          tx.handle.toLowerCase().includes(query) ||
+          tx.note.toLowerCase().includes(query);
+        return matchesFilter && matchesQuery;
+      });
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <div class="text-center py-12 text-zinc-400 text-xs font-medium">
+            No simulated transactions match your filter.
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(tx => {
+        const isPositive = tx.type === 'received' || tx.type === 'topup';
+        const sign = isPositive ? '+' : '-';
+        const amountColor = isPositive ? 'text-emerald-600 dark:text-mint-400' : 'text-zinc-900 dark:text-white';
+        const initials = getInitials(tx.name, tx.handle);
+
+        return `
+          <div class="flex items-center justify-between p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200/60 dark:border-zinc-800/80 hover:border-mint-500/40 transition-colors">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-10 h-10 rounded-full ${tx.color || 'bg-emerald-500 text-white'} font-extrabold text-xs flex items-center justify-center shrink-0 shadow-sm">
+                ${initials}
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-sm font-bold truncate">${tx.name}</span>
+                  <span class="text-[10px] font-mono text-zinc-400 truncate">${tx.handle}</span>
+                </div>
+                <div class="text-xs text-zinc-500 dark:text-zinc-400 truncate">${tx.note}</div>
+              </div>
+            </div>
+            <div class="text-right shrink-0 ml-2">
+              <div class="text-sm font-extrabold font-mono ${amountColor}">${sign}${formatCurrency(tx.amount)}</div>
+              <div class="text-[10px] font-medium text-zinc-400">${tx.time}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 10. TAB NAVIGATION, THEME & TOAST HELPERS
+    // =========================================================================
+    function switchTab(tab) {
+      playClickSound(520);
+      state.currentTab = tab;
+
+      ['keypad', 'balance', 'people', 'activity'].forEach(t => {
+        const view = document.getElementById(`view-${t}`);
+        if (t === tab) {
+          view.classList.remove('hidden');
+          view.classList.add('flex');
+        } else {
+          view.classList.add('hidden');
+          view.classList.remove('flex');
+        }
+      });
+
+      document.getElementById('nav-balance').classList.toggle('text-mint-500', tab === 'balance');
+      document.getElementById('nav-balance').classList.toggle('text-zinc-400', tab !== 'balance');
+
+      document.getElementById('nav-people').classList.toggle('text-mint-500', tab === 'people');
+      document.getElementById('nav-people').classList.toggle('text-zinc-400', tab !== 'people');
+
+      document.getElementById('nav-activity').classList.toggle('text-mint-500', tab === 'activity');
+      document.getElementById('nav-activity').classList.toggle('text-zinc-400', tab !== 'activity');
+
+      if (tab === 'balance') {
+        setTimeout(() => {
+          const rect = sigCanvas.getBoundingClientRect();
+          if (sigCanvas.width === 0 && rect.width > 0) {
+            initSignaturePad();
+          }
+          syncSignatureToCard();
+        }, 30);
+      }
+      if (tab === 'people') {
+        readRegistryFromStorage();
+        renderPeopleDirectory();
+      }
+      if (tab === 'activity') {
+        renderActivity();
+      }
+    }
+
+    let toastTimeout;
+    function showToast(msg) {
+      const banner = document.getElementById('toast-banner');
+      document.getElementById('toast-message').textContent = msg;
+      banner.classList.remove('opacity-0', '-translate-y-4');
+      banner.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        banner.classList.remove('opacity-100', 'translate-y-0');
+        banner.classList.add('opacity-0', '-translate-y-4');
+      }, 2600);
+    }
+
+    document.getElementById('theme-toggle').addEventListener('click', () => {
+      document.documentElement.classList.toggle('dark');
+      playClickSound(600);
+    });
+
+    document.getElementById('sound-toggle').addEventListener('click', () => {
+      state.soundEnabled = !state.soundEnabled;
+      document.getElementById('icon-sound-on').classList.toggle('hidden', !state.soundEnabled);
+      document.getElementById('icon-sound-off').classList.toggle('hidden', state.soundEnabled);
+      if (state.soundEnabled) playClickSound(680);
+      showToast(state.soundEnabled ? 'Tactile audio enabled' : 'Tactile audio muted');
+    });
+
+    // Initialize App on Load
+    window.addEventListener('DOMContentLoaded', () => {
+      syncProfileUI();
+      updateKeypadDisplay();
+      renderActivity();
+      initSignaturePad();
+      readRegistryFromStorage();
+      broadcastPresence('JOIN');
+      refreshOnlineCounters();
+      renderPeopleDirectory();
+    });
+  </script>
+</body>
+</html>
